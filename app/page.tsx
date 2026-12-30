@@ -1,16 +1,17 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import PortfolioStory from "./PortfolioStory";
 import Icon from "./Icon";
+import TypingDust from "./TypingDust";
 import { topics, projects, type TopicId } from "./portfolio-data";
 
 type Theme = "paper" | "red" | "dark" | "blue";
 type ChatMessage = { role: "user" | "assistant"; content: string };
 
 const themeOrder: Theme[] = ["paper", "red", "dark", "blue"];
-const themeNames: Record<Theme, string> = { paper: "white and black", red: "red and black", dark: "black and white", blue: "blue and white" };
-const themeColors: Record<Theme, string> = { paper: "#f8f8f5", red: "#e7473f", dark: "#050505", blue: "#1557a5" };
+const themeNames: Record<Theme, string> = { paper: "smoke gray and black", red: "red and black", dark: "black and white", blue: "blue and white" };
+const themeColors: Record<Theme, string> = { paper: "#b8b8b6", red: "#e7473f", dark: "#050505", blue: "#124b91" };
 const rolePhrases = ["I build AI products.", "I manage context windows.", "I connect tools with MCP.", "I engineer prompts.", "I test end to end.", "I ship production features."];
 const detailSections: Record<TopicId, string> = {
   hybrid: "hybrid", plealine: "plealine", privacy: "privacy", skills: "skills", green: "green",
@@ -56,11 +57,16 @@ export default function Home() {
   const [mumbaiTime, setMumbaiTime] = useState("");
   const [question, setQuestion] = useState("");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [responding, setResponding] = useState(false);
   const [motionPaused, setMotionPaused] = useState(false);
   const [phraseIndex, setPhraseIndex] = useState(0);
   const [dockHidden, setDockHidden] = useState(false);
+  const [layoutReady, setLayoutReady] = useState(false);
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const fieldRef = useRef<HTMLElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const askInputRef = useRef<HTMLTextAreaElement>(null);
+  const responseTimerRef = useRef<number | null>(null);
   const activeTopic = useMemo(() => topics.find((topic) => topic.id === active) ?? null, [active]);
 
   useEffect(() => {
@@ -73,6 +79,10 @@ export default function Home() {
     update();
     const timer = window.setInterval(update, 30_000);
     return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => () => {
+    if (responseTimerRef.current !== null) window.clearTimeout(responseTimerRef.current);
   }, []);
 
   useEffect(() => {
@@ -107,19 +117,88 @@ export default function Home() {
     if (active === "ask") window.setTimeout(() => inputRef.current?.focus(), 0);
   }, [active]);
 
+  useLayoutEffect(() => {
+    const field = fieldRef.current;
+    const widget = field?.querySelector<HTMLElement>(".typing-dust");
+    if (!field || !widget) return;
+    const labels = Array.from(field.querySelectorAll<HTMLButtonElement>(".topic"));
+    let scheduled = 0;
+    let disposed = false;
+
+    const place = () => {
+      const fieldBox = field.getBoundingClientRect();
+      if (fieldBox.width <= 800) {
+        labels.forEach((label) => { label.style.removeProperty("--layout-x"); label.style.removeProperty("--layout-y"); label.style.removeProperty("visibility"); });
+        setLayoutReady(true);
+        return;
+      }
+      const widgetBox = widget.getBoundingClientRect();
+      const taken = [{ left: widgetBox.left - fieldBox.left - 22, top: widgetBox.top - fieldBox.top - 22, right: widgetBox.right - fieldBox.left + 22, bottom: widgetBox.bottom - fieldBox.top + 22 }];
+      const sizes = labels.map((label) => ({ width: label.offsetWidth + 36, height: label.offsetHeight + 36, visible: getComputedStyle(label).display !== "none" }));
+      const radiusLimit = Math.hypot(fieldBox.width, fieldBox.height);
+
+      labels.forEach((label, index) => {
+        if (!sizes[index].visible) return;
+        const { width, height } = sizes[index];
+        const targetX = topics[index].x * fieldBox.width / 100;
+        const targetY = topics[index].y * fieldBox.height / 100;
+        let found: { x: number; y: number } | null = null;
+        for (let radius = 0; radius <= radiusLimit && !found; radius += 28) {
+          const steps = radius ? 16 : 1;
+          for (let step = 0; step < steps; step++) {
+            const angle = step * Math.PI * 2 / steps + index * .7;
+            const x = Math.max(width / 2, Math.min(fieldBox.width - width / 2, targetX + radius * Math.cos(angle)));
+            const y = Math.max(height / 2, Math.min(fieldBox.height - height / 2, targetY + radius * Math.sin(angle)));
+            const box = { left: x - width / 2, top: y - height / 2, right: x + width / 2, bottom: y + height / 2 };
+            if (taken.every((other) => box.right <= other.left || box.left >= other.right || box.bottom <= other.top || box.top >= other.bottom)) {
+              found = { x, y };
+              taken.push(box);
+              break;
+            }
+          }
+        }
+        label.style.visibility = found ? "" : "hidden";
+        if (found) {
+          label.style.setProperty("--layout-x", `${found.x}px`);
+          label.style.setProperty("--layout-y", `${found.y}px`);
+        }
+      });
+      setLayoutReady(true);
+    };
+
+    const observer = new ResizeObserver(() => { cancelAnimationFrame(scheduled); scheduled = requestAnimationFrame(place); });
+    observer.observe(field);
+    observer.observe(widget);
+    document.fonts.ready.then(() => { if (!disposed && field.isConnected) place(); });
+    place();
+    return () => { disposed = true; observer.disconnect(); cancelAnimationFrame(scheduled); };
+  }, []);
+
   function openAsk() {
-    setQuestion("");
-    setMessages([]);
-    setActive("ask");
+    dialogRef.current?.close();
+    setActive(null);
     window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+    window.requestAnimationFrame(() => askInputRef.current?.focus({ preventScroll: true }));
+  }
+
+  function askQuestion(value: string) {
+    const trimmed = value.trim();
+    if (!trimmed) return;
+    setActive("ask");
+    setMessages((current) => [...current, { role: "user", content: trimmed }]);
+    setResponding(true);
+    setQuestion("");
+    responseTimerRef.current = window.setTimeout(() => {
+      setMessages((current) => [...current, { role: "assistant", content: demoAnswer(trimmed) }]);
+      setResponding(false);
+      responseTimerRef.current = null;
+    }, 450);
   }
 
   function submitQuestion(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const trimmed = question.trim();
-    if (!trimmed) return;
-    setMessages((current) => [...current, { role: "user", content: trimmed }, { role: "assistant", content: demoAnswer(trimmed) }]);
-    setQuestion("");
+    if (responding) return;
+    askQuestion(question);
   }
 
   function nextTheme() {
@@ -151,7 +230,7 @@ export default function Home() {
       </header>
 
       <main className="site-main">
-      <section className={`field${active === "ask" ? " field-chat-open" : ""}${motionPaused ? " motion-paused" : ""}`} aria-label="Explore Atharva’s portfolio">
+      <section ref={fieldRef} className={`field${layoutReady ? " field-layout-ready" : ""}${active === "ask" ? " field-chat-open" : ""}${motionPaused ? " motion-paused" : ""}`} aria-label="Explore Atharva’s portfolio">
         <div className="orbit" aria-hidden="true" />
         <div className="topic-cloud">
           {topics.map((topic, index) => (
@@ -184,11 +263,7 @@ export default function Home() {
 
         <h1 className="sr-only">Atharva Sharma · Software Engineer</h1>
 
-        <button className="ask-launcher" type="button" onClick={openAsk} aria-label="Open the Ask Atharva chat">
-          <span className="launcher-mark"><Icon name="spark" /></span>
-          <span className="launcher-copy"><strong>Ask</strong><small>Ask about my work</small></span>
-          <Icon name="arrowUpRight" className="launcher-arrow" />
-        </button>
+        <TypingDust theme={theme} inputRef={askInputRef} onAsk={askQuestion} />
         <button className="motion-toggle" type="button" onClick={() => setMotionPaused((paused) => !paused)} aria-label={motionPaused ? "Resume bubble motion" : "Pause bubble motion"} aria-pressed={motionPaused} title={motionPaused ? "Resume motion" : "Pause motion"}>
           <Icon name={motionPaused ? "play" : "pause"} />
         </button>
@@ -201,11 +276,12 @@ export default function Home() {
             </div>
             <div className="chat-conversation" aria-live="polite">
               {messages.length === 0 ? <div className="chat-welcome"><span className="message-role">ATHARVA · DEMO</span><p>Hi. Ask about my projects, experience, or tech stack. The live assistant will answer using Hybrid RAG, the retrieval system I built.</p><small>Try “How does Hybrid RAG work?”</small></div> : messages.map((message, index) => <div key={`${message.role}-${index}`} className={`message message-${message.role}`}><span className="message-role">{message.role === "user" ? "YOU" : "ATHARVA · DEMO"}</span><p>{message.content}</p></div>)}
+              {responding && <div className="message message-assistant message-pending" aria-label="Atharva is thinking"><span className="message-role">ATHARVA · DEMO</span><p>Thinking…</p></div>}
             </div>
             <form className="chat-form" onSubmit={submitQuestion}>
               <label className="sr-only" htmlFor="ask-question">Ask a question about Atharva</label>
-              <input ref={inputRef} id="ask-question" value={question} onChange={(event) => setQuestion(event.target.value)} placeholder="Message Atharva…" autoComplete="off" />
-              <button type="submit" disabled={!question.trim()} aria-label="Send message"><Icon name="send" /></button>
+              <input ref={inputRef} id="ask-question" value={question} onChange={(event) => setQuestion(event.target.value)} placeholder="Message Atharva…" autoComplete="off" disabled={responding} />
+              <button type="submit" disabled={!question.trim() || responding} aria-label="Send message"><Icon name="send" /></button>
             </form>
             <p className="chat-note">Preview answers use sample data. Hybrid RAG will power the live version.</p>
           </section>
