@@ -72,6 +72,7 @@ export default function TypingDust({ theme, inputRef, onAsk }: { theme: string; 
         className="dust-input"
         rows={2}
         wrap="soft"
+        maxLength={1000}
         onChange={(event) => {
           questionRef.current = event.currentTarget.value;
           lastKeyAt.current = performance.now();

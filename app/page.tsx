@@ -5,9 +5,10 @@ import PortfolioStory from "./PortfolioStory";
 import Icon from "./Icon";
 import TypingDust from "./TypingDust";
 import { topics, projects, type TopicId } from "./portfolio-data";
+import { answerPortfolioQuestion } from "./portfolio-answers";
 
 type Theme = "paper" | "red" | "dark" | "blue";
-type ChatMessage = { role: "user" | "assistant"; content: string };
+type ChatMessage = { role: "user" | "assistant"; content: string; citations?: { index: number; quote: string }[] };
 
 const themeOrder: Theme[] = ["paper", "red", "dark", "blue"];
 const themeNames: Record<Theme, string> = { paper: "smoke gray and black", red: "red and black", dark: "black and white", blue: "blue and white" };
@@ -22,42 +23,12 @@ const detailSections: Record<TopicId, string> = {
   context: "toolkit", prompting: "toolkit", testing: "toolkit", open: "connect",
 };
 
-function demoAnswer(question: string) {
-  const query = question.toLowerCase();
-  if (/plealine|legal|voice assistant|collaborat/.test(query)) {
-    return "I built the document retrieval part of plealine in collaboration. My collaborator built its voice assistant. The product brings firm documents and call records into one searchable workflow.";
-  }
-  if (/rag|hybrid|retriev|rrf|pgvector|citation/.test(query)) {
-    return "My Hybrid RAG combines PostgreSQL full-text search and pgvector. Reciprocal Rank Fusion merges the results, a cross-encoder reranks passages, and confidence gating can withhold an answer when the evidence is weak.";
-  }
-  if (/context|prompt|mcp|e2e|end.to.end|test/.test(query)) {
-    return "Beyond retrieval, I work on context window management, prompt engineering, MCP connections, and end-to-end testing. I focus on giving systems relevant information and checking the full user flow.";
-  }
-  if (/mumbai green|green pulse|green map|green pressure|aqi/.test(query)) {
-    return "Mumbai Green Pulse maps AQI and estimates development pressure on green space around a chosen point. Its frontend can use sample data or a Node and MySQL backend.";
-  }
-  if (/open to work|hiring|job|opportunit|product manager|software engineer/.test(query)) {
-    return "I’m actively looking for Software Engineer and Product Manager opportunities. You can reach me through the Connect section.";
-  }
-  if (/project|built|portfolio|work/.test(query)) {
-    return "My projects are Hybrid RAG, plealine, Image Privacy Shield, Skill Connect, and Mumbai Green Pulse. Ask about any one of them for a short overview.";
-  }
-  if (/intern|reasoning|experience|react native/.test(query)) {
-    return "I interned at The Reasoning Company, where I worked on a React Native mobile app and collaborated with the product team to implement features.";
-  }
-  if (/stack|technology|tech/.test(query)) {
-    return "For Hybrid RAG, my stack includes FastAPI, PostgreSQL, and pgvector. I also worked with React Native during my internship.";
-  }
-  return "This frontend demo can answer a few portfolio topics. Try Hybrid RAG, plealine, projects, tech stack, or my internship. The full portfolio RAG will be connected in the next phase.";
-}
-
 export default function Home() {
   const [active, setActive] = useState<TopicId | "ask" | null>(null);
   const [theme, setTheme] = useState<Theme>("paper");
   const [mumbaiTime, setMumbaiTime] = useState("");
   const [question, setQuestion] = useState("");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [responding, setResponding] = useState(false);
   const [motionPaused, setMotionPaused] = useState(false);
   const [phraseIndex, setPhraseIndex] = useState(0);
   const [dockHidden, setDockHidden] = useState(false);
@@ -66,7 +37,7 @@ export default function Home() {
   const fieldRef = useRef<HTMLElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const askInputRef = useRef<HTMLTextAreaElement>(null);
-  const responseTimerRef = useRef<number | null>(null);
+  const conversationRef = useRef<HTMLDivElement>(null);
   const activeTopic = useMemo(() => topics.find((topic) => topic.id === active) ?? null, [active]);
 
   useEffect(() => {
@@ -81,9 +52,10 @@ export default function Home() {
     return () => window.clearInterval(timer);
   }, []);
 
-  useEffect(() => () => {
-    if (responseTimerRef.current !== null) window.clearTimeout(responseTimerRef.current);
-  }, []);
+  useEffect(() => {
+    const conversation = conversationRef.current;
+    if (conversation) conversation.scrollTo({ top: conversation.scrollHeight, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  }, [messages]);
 
   useEffect(() => {
     const motionPreference = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -185,19 +157,12 @@ export default function Home() {
     const trimmed = value.trim();
     if (!trimmed) return;
     setActive("ask");
-    setMessages((current) => [...current, { role: "user", content: trimmed }]);
-    setResponding(true);
+    setMessages((current) => [...current, { role: "user", content: trimmed }, { role: "assistant", content: answerPortfolioQuestion(trimmed) }]);
     setQuestion("");
-    responseTimerRef.current = window.setTimeout(() => {
-      setMessages((current) => [...current, { role: "assistant", content: demoAnswer(trimmed) }]);
-      setResponding(false);
-      responseTimerRef.current = null;
-    }, 450);
   }
 
   function submitQuestion(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (responding) return;
     askQuestion(question);
   }
 
@@ -271,19 +236,18 @@ export default function Home() {
           <section className="chat-panel chat-shell field-chat-panel" aria-label="Ask Atharva">
             <div className="chat-window-top">
               <button className="chat-close" type="button" onClick={() => setActive(null)} aria-label="Back to portfolio" title="Back to portfolio"><Icon name="arrowLeft" /></button>
-              <div className="chat-identity"><span className="chat-avatar" aria-hidden="true">A</span><span><strong>Ask Atharva</strong><small>Portfolio assistant · demo</small></span></div>
+              <div className="chat-identity"><span className="chat-avatar" aria-hidden="true">A</span><span><strong>Ask Atharva</strong><small>Portfolio assistant · curated answers</small></span></div>
               <span className="chat-options"><Icon name="more" /></span>
             </div>
-            <div className="chat-conversation" aria-live="polite">
-              {messages.length === 0 ? <div className="chat-welcome"><span className="message-role">ATHARVA · DEMO</span><p>Hi. Ask about my projects, experience, or tech stack. The live assistant will answer using Hybrid RAG, the retrieval system I built.</p><small>Try “How does Hybrid RAG work?”</small></div> : messages.map((message, index) => <div key={`${message.role}-${index}`} className={`message message-${message.role}`}><span className="message-role">{message.role === "user" ? "YOU" : "ATHARVA · DEMO"}</span><p>{message.content}</p></div>)}
-              {responding && <div className="message message-assistant message-pending" aria-label="Atharva is thinking"><span className="message-role">ATHARVA · DEMO</span><p>Thinking…</p></div>}
+            <div ref={conversationRef} className="chat-conversation" aria-live="polite">
+              {messages.length === 0 ? <div className="chat-welcome"><span className="message-role">PORTFOLIO ASSISTANT</span><p>Hi. I’m Atharva’s AI portfolio guide. Ask about his projects, experience, or tech stack.</p><small>Try “How does Hybrid RAG work?”</small></div> : messages.map((message, index) => <div key={`${message.role}-${index}`} className={`message message-${message.role}`}><span className="message-role">{message.role === "user" ? "YOU" : "PORTFOLIO ASSISTANT"}</span><p>{message.content}</p>{message.citations?.length ? <div className="message-citations">{message.citations.map((citation) => <details key={citation.index}><summary>Source [{citation.index}] · Portfolio profile</summary><p>{citation.quote}</p></details>)}</div> : null}</div>)}
             </div>
             <form className="chat-form" onSubmit={submitQuestion}>
               <label className="sr-only" htmlFor="ask-question">Ask a question about Atharva</label>
-              <input ref={inputRef} id="ask-question" value={question} onChange={(event) => setQuestion(event.target.value)} placeholder="Message Atharva…" autoComplete="off" disabled={responding} />
-              <button type="submit" disabled={!question.trim() || responding} aria-label="Send message"><Icon name="send" /></button>
+              <input ref={inputRef} id="ask-question" value={question} onChange={(event) => setQuestion(event.target.value)} placeholder="Message Atharva…" autoComplete="off" maxLength={1000} />
+              <button type="submit" disabled={!question.trim()} aria-label="Send message"><Icon name="send" /></button>
             </form>
-            <p className="chat-note">Preview answers use sample data. Hybrid RAG will power the live version.</p>
+            <p className="chat-note">Answers are curated from Atharva’s portfolio information.</p>
           </section>
         )}
       </section>

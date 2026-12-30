@@ -1,0 +1,91 @@
+--- a/api/server.py
++++ b/api/server.py
+@@ -158,6 +158,7 @@
+     session_id: Optional[str] = Field("default", description="Session ID for conversational memory")
+     use_cache: bool = Field(True, description="Whether to check/populate Tier-1 Redis answer cache")
+     selected_docs: Optional[List[str]] = Field(None, description="Optional list of filenames to filter scope")
++    portfolio_mode: bool = Field(False, description="Use the public portfolio identity and source scope")
+ 
+ 
+ class AnswerFeedback(BaseModel):
+@@ -399,7 +400,7 @@
+         )
+ 
+     # 2. Conversational Intent Detection (Chit-Chat)
+-    intent_reply = detect_conversational_intent(question)
++    intent_reply = detect_conversational_intent(question, portfolio_mode=payload.portfolio_mode)
+     if intent_reply is not None:
+         memory = ConversationMemory(session_id=session_id)
+         memory.add_turn(question, intent_reply)
+@@ -433,7 +434,7 @@
+         search_query,
+         k=_runtime_config.top_k,
+         query_variants=[question],
+-        selected_docs=payload.selected_docs,
++        selected_docs=["atharva-portfolio-profile.md"] if payload.portfolio_mode else payload.selected_docs,
+     )
+ 
+     if not raw_chunks:
+@@ -491,6 +492,7 @@
+         memory=memory,
+         use_hierarchical_parents=_runtime_config.use_hierarchical_parents,
+         guardrails_enabled=_runtime_config.guardrails_enabled,
++        portfolio_mode=payload.portfolio_mode,
+     )
+     raw_answer = get_answer(
+         prompt,
+--- a/generation/guardrails.py
++++ b/generation/guardrails.py
+@@ -97,7 +97,7 @@
+     return True, None
+ 
+ 
+-def detect_conversational_intent(query: str) -> str | None:
++def detect_conversational_intent(query: str, portfolio_mode: bool = False) -> str | None:
+     """
+     Detects if the query is a greeting, polite closure, or bot inquiry.
+     Returns an instant conversational reply if matched (0ms vector retrieval), or None.
+@@ -105,12 +105,18 @@
+     clean = query.strip().lower()
+ 
+     if re.match(GREETINGS_PATTERN, clean):
++        if portfolio_mode:
++            return "Hi! I am Atharva Sharma’s AI portfolio assistant. Ask me about his projects, experience, or skills."
+         return "Hello! I am your Enterprise Document Assistant. How can I help you with your documents today?"
+ 
+     if re.match(THANKS_PATTERN, clean):
++        if portfolio_mode:
++            return "You’re welcome! Ask me anything else about Atharva’s work."
+         return "You're welcome! Let me know if you have any more questions about your documents."
+ 
+     if re.match(BOT_IDENTITY_PATTERN, clean):
++        if portfolio_mode:
++            return "I am Atharva Sharma’s AI portfolio assistant, powered by his Hybrid RAG. I answer questions about his work from the approved portfolio source."
+         return (
+             "I am a native Enterprise RAG assistant. I search and synthesize answers "
+             "directly from your uploaded documents with verifiable citations and guardrails."
+--- a/generation/prompt_builder.py
++++ b/generation/prompt_builder.py
+@@ -25,6 +25,7 @@
+     memory: Optional[Union[ConversationMemory, List[dict]]] = None,
+     use_hierarchical_parents: bool = True,
+     guardrails_enabled: bool | None = None,
++    portfolio_mode: bool = False,
+ ) -> list[dict]:
+     """
+     Constructs the message payload for the LLM, combining system instructions,
+@@ -67,7 +68,13 @@
+ 
+ 
+ 
+-    messages = [{"role": "system", "content": SYSTEM_PROMPT}]
++    portfolio_identity = (
++        "\nPortfolio identity: You are Atharva Sharma’s AI portfolio assistant, not Atharva personally. "
++        "Answer questions about his work from the approved context, refer to him by name, "
++        "and preserve the citation rules above."
++        if portfolio_mode else ""
++    )
++    messages = [{"role": "system", "content": SYSTEM_PROMPT + portfolio_identity}]
+ 
+     # If chat history is provided, append past dialog turns
+     if memory is not None:

@@ -1,5 +1,7 @@
 # Atharva Sharma Portfolio
 
+> This file records the earlier frontend phases. The current RAG integration and remaining setup are recorded at the end; `README.md` has the run instructions.
+
 ## Product direction
 
 Build a minimal, deployable portfolio around the standalone floating-topic concept. The landing page keeps the interactive topic field, but replaces the question-mark artwork with a clickable Ask card based on the linked chat reference. Clicking the card or Ask topic opens a working chat interface.
@@ -10,7 +12,7 @@ The first frontend pass includes sample portfolio answers. It clearly marks them
 
 - Next.js 16.5.3 with the App Router
 - React 19.3.1 and TypeScript 5.9
-- Static export enabled for deployment to a static host
+- Next.js server runtime for the portfolio RAG route
 - CSS Modules are unnecessary for this one-page interface, so the app uses one global stylesheet and no UI dependency
 
 ## Landing page
@@ -83,3 +85,19 @@ The Ask preview and live RAG integration stay in the final phase. A real cited-a
 - The About and Skills copy, three new floating topics, Ask preview answers, and social metadata now present engineering practices alongside RAG. The résumé file is outside this wording pass.
 - Added an interactive “Open to work” topic that points to Connect and states interest in Software Engineer and Product Manager roles. It remains visible in the mobile landing field.
 - Removed the dock’s scroll distance threshold so downward movement hides it immediately; upward movement reveals it with a shorter transition.
+
+## RAG integration — 31 December 2026
+
+- The landing composer and conversation panel currently use 25 curated answers in `app/portfolio-answers.ts`, with five phrasings for each answer, word-order-independent matching, and a polite fallback. They do not call the staged `/api/ask` route yet.
+- `rag/atharva-portfolio-profile.md` is the approved public knowledge source drafted from the latest accessible résumé, local project repositories, and portfolio facts. It intentionally excludes private contact details and account identifiers.
+- The proxy always scopes retrieval to that single source filename. Each visitor receives a separate conversation session; RAG service credentials remain on the server.
+- A Next.js server deployment replaces static export. Production queries remain disabled until `RAG_PUBLIC_ENABLED=true` and an edge rate limit is configured.
+- Remaining setup: apply `rag/portfolio-mode.patch` in the RAG repository, copy the source into its `data/raw/`, create a non-admin portfolio account, and configure the three server environment variables. The patch changes the current generic greeting and identity fast path only for portfolio requests.
+- The iCloud Codex folder could not be read fully in this workspace. The profile source includes the résumé path the user supplied and accessible local projects; it should be reconciled with any additional project material the user provides.
+
+## Curated Ask phase — 31 December 2026
+
+- The visible chat now answers locally from 25 profile answers, each with five alternate questions. Word order can vary. Unmatched questions receive a polite explanation of the topics currently covered.
+- The prepared RAG profile, patch, and API route remain in place for later integration; none is used by the visible chat in this phase.
+- Added 25 deeper project answers, five per featured project, with five alternate questions each. General project questions return the existing short overview; requests for an in-depth overview return a fuller answer. The Skill Connect answers stay within the documented concept because its local implementation was unavailable for verification.
+- Added 12 answers and 96 natural-language phrasings across the landing-page bubbles and existing profile answers. Matching accepts lowercase text and missing punctuation, including “who are you” without a question mark. The visible assistant no longer mentions the staged connection.
