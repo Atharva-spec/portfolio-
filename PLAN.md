@@ -16,19 +16,19 @@ The first frontend pass includes sample portfolio answers. It clearly marks them
 ## Landing page
 
 - Minimal dark/light/red theme options, cycling through white and black, red and black, and black and white
-- Floating labels for profile, projects, education, internship, retrieval, and collaboration that keep moving until the visitor pauses motion
-- Hybrid RAG and plealine shown as prominent project topics, followed by Image Privacy Shield and Skill Connect
+- Floating labels for profile, projects, education, internship, retrieval, and collaboration; system reduced-motion preferences are respected
+- Hybrid RAG and plealine shown as prominent project topics, followed by Image Privacy Shield, Skill Connect, and Mumbai Green Pulse
 - A collapsed Ask launcher in the center. The chat window stays closed until a visitor clicks the launcher or Ask control.
 - An open chat window modeled on the linked X video, with a close control, assistant identity, conversation bubbles, and a working message composer
-- Moving perspective typography behind the open chat, using Atharva’s portfolio copy and the selected color theme
+- A plain background behind the open chat, using the selected color theme
 - Larger floating labels spread across the landing page to fill the viewport
-- Field guide dialog and an index that lists every topic
-- Motion pause control and reduced-motion support
+- Field guide dialogs for floating topics
+- Reduced-motion support through the visitor’s system preference
 - Responsive layout for desktop and phone
 
 ## Chat interaction
 
-The chat accepts questions and shows a labeled sample response for portfolio topics such as Hybrid RAG, plealine, projects, tech stack, and internship experience. Unknown questions get a clear notice that this is demo mode. No request is sent to an API in this pass.
+The Ask section explains that the live assistant will answer through Atharva’s own Hybrid RAG. The current chat accepts questions and shows labeled sample responses for portfolio topics such as Hybrid RAG, plealine, projects, tech stack, and internship experience. Unknown questions get a clear demo-mode notice. No request is sent to an API in this pass.
 
 The Back button, Escape key, and a click outside the chat return to the landing page.
 
@@ -45,4 +45,10 @@ After the frontend is reviewed, point the Ask form at the existing Hybrid RAG AP
 
 ## Current implementation boundary
 
-The page, topic dialog, project index, theme switch, motion controls, and demo chat are in this frontend pass. Live RAG retrieval, production API configuration, and deployment credentials are not included yet.
+The page, topic summaries, scrolling project sections, theme button, Mumbai clock, and demo chat are in this frontend pass. The first scroll reveals Hybrid RAG, followed by plealine, Image Privacy Shield, Skill Connect, Mumbai Green Pulse, profile, experience, a technical Skills section, and an Ask prompt. A topic summary can jump to its detailed section. Live RAG retrieval, production API configuration, and deployment credentials are not included yet.
+
+The portfolio copy and project data live in `app/portfolio-data.ts`. `app/PortfolioStory.tsx` renders the scrolling sections, and `app/page.tsx` owns the interactive landing field, dock, themes, and dialogs.
+
+The detailed project sections now include verified technology labels and links to the repositories. Skill Connect's local implementation was unavailable for verification, so its section links to the repository without claiming a specific stack. A centered bottom dock provides section navigation; the final section links to Atharva's email, LinkedIn, and GitHub.
+
+Phone layouts use a single-column project flow, smaller headings, a centered bottom dock, and an Ask panel sized to the visible screen. All five project topics remain available on the mobile landing page. The dock links to the main sections, with the five projects in a compact project chooser.
