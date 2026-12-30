@@ -4,7 +4,13 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "Atharva Sharma — Software Engineer",
   description:
-    "Explore Atharva Sharma’s work in Hybrid RAG, legal technology, image privacy, and skill exchange.",
+    "Atharva Sharma builds AI systems and software products across context window management, MCP connections, prompt engineering, testing, and retrieval.",
+  openGraph: {
+    title: "Atharva Sharma — Software Engineer",
+    description: "AI systems, product engineering, context window management, MCP connections, testing, and retrieval.",
+    type: "website",
+  },
+  twitter: { card: "summary" },
 };
 
 export const viewport: Viewport = {

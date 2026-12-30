@@ -2,14 +2,24 @@
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import PortfolioStory from "./PortfolioStory";
+import Icon from "./Icon";
 import { topics, projects, type TopicId } from "./portfolio-data";
 
-type Theme = "paper" | "red" | "dark";
+type Theme = "paper" | "red" | "dark" | "blue";
 type ChatMessage = { role: "user" | "assistant"; content: string };
 
-const themeOrder: Theme[] = ["paper", "red", "dark"];
-const themeNames: Record<Theme, string> = { paper: "white and black", red: "red and black", dark: "black and white" };
-const themeColors: Record<Theme, string> = { paper: "#f8f8f5", red: "#e7473f", dark: "#050505" };
+const themeOrder: Theme[] = ["paper", "red", "dark", "blue"];
+const themeNames: Record<Theme, string> = { paper: "white and black", red: "red and black", dark: "black and white", blue: "blue and white" };
+const themeColors: Record<Theme, string> = { paper: "#f8f8f5", red: "#e7473f", dark: "#050505", blue: "#1557a5" };
+const rolePhrases = ["I build AI products.", "I manage context windows.", "I connect tools with MCP.", "I engineer prompts.", "I test end to end.", "I ship production features."];
+const detailSections: Record<TopicId, string> = {
+  hybrid: "hybrid", plealine: "plealine", privacy: "privacy", skills: "skills", green: "green",
+  profile: "profile", experience: "experience", stack: "toolkit", toolkit: "toolkit",
+  verification: "hybrid", access: "plealine", shipping: "experience",
+  education: "profile", confidence: "hybrid", citations: "hybrid", retrieval: "hybrid",
+  collaboration: "plealine", interests: "profile", location: "profile",
+  context: "toolkit", prompting: "toolkit", testing: "toolkit", open: "connect",
+};
 
 function demoAnswer(question: string) {
   const query = question.toLowerCase();
@@ -19,8 +29,14 @@ function demoAnswer(question: string) {
   if (/rag|hybrid|retriev|rrf|pgvector|citation/.test(query)) {
     return "My Hybrid RAG combines PostgreSQL full-text search and pgvector. Reciprocal Rank Fusion merges the results, a cross-encoder reranks passages, and confidence gating can withhold an answer when the evidence is weak.";
   }
+  if (/context|prompt|mcp|e2e|end.to.end|test/.test(query)) {
+    return "Beyond retrieval, I work on context window management, prompt engineering, MCP connections, and end-to-end testing. I focus on giving systems relevant information and checking the full user flow.";
+  }
   if (/mumbai green|green pulse|green map|green pressure|aqi/.test(query)) {
     return "Mumbai Green Pulse maps AQI and estimates development pressure on green space around a chosen point. Its frontend can use sample data or a Node and MySQL backend.";
+  }
+  if (/open to work|hiring|job|opportunit|product manager|software engineer/.test(query)) {
+    return "I’m actively looking for Software Engineer and Product Manager opportunities. You can reach me through the Connect section.";
   }
   if (/project|built|portfolio|work/.test(query)) {
     return "My projects are Hybrid RAG, plealine, Image Privacy Shield, Skill Connect, and Mumbai Green Pulse. Ask about any one of them for a short overview.";
@@ -40,6 +56,9 @@ export default function Home() {
   const [mumbaiTime, setMumbaiTime] = useState("");
   const [question, setQuestion] = useState("");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [motionPaused, setMotionPaused] = useState(false);
+  const [phraseIndex, setPhraseIndex] = useState(0);
+  const [dockHidden, setDockHidden] = useState(false);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const activeTopic = useMemo(() => topics.find((topic) => topic.id === active) ?? null, [active]);
@@ -57,10 +76,34 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
+    const motionPreference = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let timer: number | undefined;
+    const update = () => {
+      window.clearInterval(timer);
+      if (!motionPreference.matches) timer = window.setInterval(() => setPhraseIndex((index) => (index + 1) % rolePhrases.length), 3200);
+    };
+    update();
+    motionPreference.addEventListener("change", update);
+    return () => { window.clearInterval(timer); motionPreference.removeEventListener("change", update); };
+  }, []);
+
+  useEffect(() => {
+    let previousY = window.scrollY;
+    const updateDock = () => {
+      const currentY = Math.max(0, window.scrollY);
+      if (currentY === previousY) return;
+      setDockHidden(currentY > 0 && currentY > previousY);
+      previousY = currentY;
+    };
+    window.addEventListener("scroll", updateDock, { passive: true });
+    return () => window.removeEventListener("scroll", updateDock);
+  }, []);
+
+  useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
-    if (active && !dialog.open) dialog.showModal();
-    if (!active && dialog.open) dialog.close();
+    if (active && active !== "ask" && !dialog.open) dialog.showModal();
+    if ((!active || active === "ask") && dialog.open) dialog.close();
     if (active === "ask") window.setTimeout(() => inputRef.current?.focus(), 0);
   }, [active]);
 
@@ -68,6 +111,7 @@ export default function Home() {
     setQuestion("");
     setMessages([]);
     setActive("ask");
+    window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
   }
 
   function submitQuestion(event: FormEvent<HTMLFormElement>) {
@@ -83,40 +127,53 @@ export default function Home() {
   }
 
   function diveDeeper(id: TopicId) {
+    const sectionId = detailSections[id];
+    dialogRef.current?.close();
     setActive(null);
-    window.setTimeout(() => document.getElementById(`section-${id === "stack" ? "toolkit" : id}`)?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" }), 0);
+    window.requestAnimationFrame(() => {
+      const section = document.getElementById(`section-${sectionId}`);
+      section?.querySelector<HTMLElement>("h2")?.focus({ preventScroll: true });
+      section?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+    });
   }
 
   return (
-    <div className="site">
+    <div className="site" id="top">
       <header className="topbar">
         <button className="wordmark" type="button" onClick={() => setActive("profile")} aria-label="Open Atharva's profile">
-          <span>Atharva Sharma</span><span className="role">Software Engineer</span>
+          <span>Atharva Sharma</span><span className="role" key={phraseIndex}>{rolePhrases[phraseIndex]}</span>
         </button>
         <div className="top-actions">
           <button className="icon-button theme-button" type="button" onClick={nextTheme} aria-label={`Change theme. Current theme is ${themeNames[theme]}.`} title={`Theme: ${themeNames[theme]}`}>
-            <span className="theme-symbol" aria-hidden="true">◐</span>
+            <Icon name="theme" />
           </button>
         </div>
       </header>
 
-      <main className="field" id="top" aria-label="Explore Atharva’s portfolio">
+      <main className="site-main">
+      <section className={`field${active === "ask" ? " field-chat-open" : ""}${motionPaused ? " motion-paused" : ""}`} aria-label="Explore Atharva’s portfolio">
         <div className="orbit" aria-hidden="true" />
         <div className="topic-cloud">
-          {topics.map((topic) => (
+          {topics.map((topic, index) => (
             <button
               key={topic.id}
               type="button"
               className={`topic${topic.weight ? " topic-major" : ""} topic-${topic.id}`}
+              aria-haspopup="dialog"
               style={{
                 "--x": `${topic.x}%`,
                 "--y": `${topic.y}%`,
+                "--chat-x": `calc(50% ${index % 2 ? "+" : "-"} min(320px, 28%) ${index % 2 ? "+" : "-"} ${8 + ((topic.x * 13 + topic.y * 7) % 9) * 9}px)`,
+                "--chat-y": `${7 + Math.floor(index / 2) * 9.7 + (((topic.x * 3 + topic.y * 5) % 5) - 2) * .5}%`,
+                "--chat-translate": index % 2 ? "0%" : "-100%",
+                "--chat-align": index % 2 ? "left" : "right",
+                "--chat-justify": index % 2 ? "flex-start" : "flex-end",
                 "--delay": `${-((topic.x * 7 + topic.y * 3) % 17)}s`,
                 "--duration": `${11 + ((topic.x + topic.y * 2) % 11)}s`,
-                "--drift-x": `${(topic.x + topic.y) % 2 ? 8 + topic.x % 11 : -(8 + topic.x % 11)}px`,
-                "--drift-y": `${(topic.x * 3 + topic.y) % 2 ? 8 + topic.y % 10 : -(8 + topic.y % 10)}px`,
-                "--drift-back-x": `${(topic.x + topic.y) % 2 ? -(7 + topic.y % 12) : 7 + topic.y % 12}px`,
-                "--drift-back-y": `${(topic.x * 3 + topic.y) % 2 ? -(7 + topic.x % 10) : 7 + topic.x % 10}px`,
+                "--drift-x": `${(topic.x + topic.y) % 2 ? 7 + topic.x % 6 : -(7 + topic.x % 6)}px`,
+                "--drift-y": `${(topic.x * 3 + topic.y) % 2 ? 7 + topic.y % 6 : -(7 + topic.y % 6)}px`,
+                "--drift-back-x": `${(topic.x + topic.y) % 2 ? -(7 + topic.y % 6) : 7 + topic.y % 6}px`,
+                "--drift-back-y": `${(topic.x * 3 + topic.y) % 2 ? -(7 + topic.x % 6) : 7 + topic.x % 6}px`,
               } as CSSProperties}
               onClick={() => setActive(topic.id)}
             >
@@ -125,71 +182,70 @@ export default function Home() {
           ))}
         </div>
 
+        <h1 className="sr-only">Atharva Sharma · Software Engineer</h1>
+
         <button className="ask-launcher" type="button" onClick={openAsk} aria-label="Open the Ask Atharva chat">
-          <span className="launcher-mark" aria-hidden="true">✳</span>
+          <span className="launcher-mark"><Icon name="spark" /></span>
           <span className="launcher-copy"><strong>Ask</strong><small>Ask about my work</small></span>
-          <span className="launcher-arrow" aria-hidden="true">↗</span>
+          <Icon name="arrowUpRight" className="launcher-arrow" />
         </button>
+        <button className="motion-toggle" type="button" onClick={() => setMotionPaused((paused) => !paused)} aria-label={motionPaused ? "Resume bubble motion" : "Pause bubble motion"} aria-pressed={motionPaused} title={motionPaused ? "Resume motion" : "Pause motion"}>
+          <Icon name={motionPaused ? "play" : "pause"} />
+        </button>
+        {active === "ask" && (
+          <section className="chat-panel chat-shell field-chat-panel" aria-label="Ask Atharva">
+            <div className="chat-window-top">
+              <button className="chat-close" type="button" onClick={() => setActive(null)} aria-label="Back to portfolio" title="Back to portfolio"><Icon name="arrowLeft" /></button>
+              <div className="chat-identity"><span className="chat-avatar" aria-hidden="true">A</span><span><strong>Ask Atharva</strong><small>Portfolio assistant · demo</small></span></div>
+              <span className="chat-options"><Icon name="more" /></span>
+            </div>
+            <div className="chat-conversation" aria-live="polite">
+              {messages.length === 0 ? <div className="chat-welcome"><span className="message-role">ATHARVA · DEMO</span><p>Hi. Ask about my projects, experience, or tech stack. The live assistant will answer using Hybrid RAG, the retrieval system I built.</p><small>Try “How does Hybrid RAG work?”</small></div> : messages.map((message, index) => <div key={`${message.role}-${index}`} className={`message message-${message.role}`}><span className="message-role">{message.role === "user" ? "YOU" : "ATHARVA · DEMO"}</span><p>{message.content}</p></div>)}
+            </div>
+            <form className="chat-form" onSubmit={submitQuestion}>
+              <label className="sr-only" htmlFor="ask-question">Ask a question about Atharva</label>
+              <input ref={inputRef} id="ask-question" value={question} onChange={(event) => setQuestion(event.target.value)} placeholder="Message Atharva…" autoComplete="off" />
+              <button type="submit" disabled={!question.trim()} aria-label="Send message"><Icon name="send" /></button>
+            </form>
+            <p className="chat-note">Preview answers use sample data. Hybrid RAG will power the live version.</p>
+          </section>
+        )}
+      </section>
+
+      <div className="bottombar">
+        <span className="location"><Icon name="pin" /> Mumbai, IN{mumbaiTime && <> · <time>{mumbaiTime} IST</time></>}</span>
+        <button className="text-button ask-link" type="button" onClick={openAsk}><Icon name="arrowUpRight" /> Ask</button>
+      </div>
+
+      <PortfolioStory onAsk={openAsk} />
       </main>
 
-      <footer className="bottombar">
-        <span className="location"><span aria-hidden="true">◎</span> Mumbai, IN{mumbaiTime && <> · <time>{mumbaiTime} IST</time></>}</span>
-        <button className="text-button ask-link" type="button" onClick={openAsk}><span aria-hidden="true">↗</span> Ask</button>
-      </footer>
-
-      <nav className="dock" aria-label="Portfolio sections">
+      <nav className={`dock${dockHidden ? " dock-hidden" : ""}`} aria-label="Portfolio sections">
         <a className="dock-item" href="#top" aria-label="Top" data-label="Top"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7v10h-6v-6H9v6H3z" /></svg></a>
         <details className="dock-projects"><summary className="dock-item" aria-label="Choose a project" data-label="Projects"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" /><rect x="3" y="14" width="7" height="7" rx="1" /><rect x="14" y="14" width="7" height="7" rx="1" /></svg></summary><div className="dock-project-list">{projects.map((project) => <a key={project.id} href={`#section-${project.id}`} onClick={(event) => { const details = event.currentTarget.closest("details"); if (details) details.open = false; }}>{project.label}</a>)}</div></details>
         <a className="dock-item" href="#section-profile" aria-label="About" data-label="About"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4" /><path d="M4 21c0-4 3-7 8-7s8 3 8 7" /></svg></a>
-        <a className="dock-item" href="#section-experience" aria-label="Experience" data-label="Experience"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="14" rx="2" /><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 13h18" /></svg></a>
+        <a className="dock-item" href="#section-experience" aria-label="Experience" data-label="Work"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="14" rx="2" /><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 13h18" /></svg></a>
         <a className="dock-item" href="#section-toolkit" aria-label="Skills" data-label="Skills"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 6-6 6 6 6m8-12 6 6-6 6M14 4l-4 16" /></svg></a>
         <button className="dock-item dock-ask" type="button" onClick={openAsk} aria-label="Ask Atharva" data-label="Ask"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H4l2-4.2A8.5 8.5 0 1 1 21 11.5Z" /><path d="M8 11.5h8" /></svg></button>
         <a className="dock-item" href="#section-connect" aria-label="Connect" data-label="Connect"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m4 7 8 6 8-6" /></svg></a>
       </nav>
 
-      <PortfolioStory onAsk={openAsk} />
-
       <dialog
         ref={dialogRef}
-        className={`detail-dialog${active === "ask" ? " ask-dialog" : ""}`}
+        className="detail-dialog"
         aria-labelledby="dialog-title"
         onClose={() => setActive(null)}
-        onClick={(event) => {
-          if (event.target === event.currentTarget || (active === "ask" && event.target instanceof Element && !event.target.closest(".chat-panel"))) setActive(null);
-        }}
+        onClick={(event) => { if (event.target === event.currentTarget) setActive(null); }}
       >
-        {active === "ask" ? (
-          <>
-          <div className="chat-window">
-            <section className="chat-panel dialog-chat-shell" aria-label="Ask Atharva">
-              <div className="chat-window-top">
-                <button className="chat-close" type="button" onClick={() => setActive(null)} aria-label="Back to portfolio" title="Back to portfolio">←</button>
-                <div className="chat-identity"><span className="chat-avatar" aria-hidden="true">A</span><span><strong id="dialog-title">Ask Atharva</strong><small>Portfolio assistant · demo</small></span></div>
-                <span className="chat-options" aria-hidden="true">···</span>
-              </div>
-              <div className="chat-conversation" aria-live="polite">
-                {messages.length === 0 ? <div className="chat-welcome"><span className="message-role">ATHARVA · DEMO</span><p>Hi. Ask about my projects, experience, or tech stack. The live assistant will answer using Hybrid RAG, the retrieval system I built.</p><small>Try “How does Hybrid RAG work?”</small></div> : messages.map((message, index) => <div key={`${message.role}-${index}`} className={`message message-${message.role}`}><span className="message-role">{message.role === "user" ? "YOU" : "ATHARVA · DEMO"}</span><p>{message.content}</p></div>)}
-              </div>
-              <form className="chat-form" onSubmit={submitQuestion}>
-                <label className="sr-only" htmlFor="ask-question">Ask a question about Atharva</label>
-                <input ref={inputRef} id="ask-question" value={question} onChange={(event) => setQuestion(event.target.value)} placeholder="Message Atharva…" autoComplete="off" />
-                <button type="submit" disabled={!question.trim()} aria-label="Send message">↗</button>
-              </form>
-              <p className="chat-note">Preview answers use sample data. Hybrid RAG will power the live version.</p>
-            </section>
-          </div>
-          </>
-        ) : (
           <div className="dialog-shell">
-            <div className="dialog-top"><span><span className="status-dot" />ATHARVA / FIELD GUIDE</span><button className="close-button" type="button" onClick={() => setActive(null)} aria-label="Close dialog">×</button></div>
+            <div className="dialog-top"><span><span className="status-dot" />ATHARVA / FIELD GUIDE</span><button className="close-button" type="button" onClick={() => setActive(null)} aria-label="Close dialog"><Icon name="close" /></button></div>
             <div className="dialog-screen">
               {activeTopic ? (
-                <article className="topic-detail"><p className="eyebrow">{activeTopic.category}</p><h2 id="dialog-title">{activeTopic.label}</h2><p className="detail-summary">{activeTopic.summary}</p><p className="detail-copy">{activeTopic.detail}</p>{["hybrid", "plealine", "privacy", "skills", "green", "profile", "experience", "stack", "toolkit"].includes(activeTopic.id) && <button className="inline-ask" type="button" onClick={() => diveDeeper(activeTopic.id)}>Dive deeper <span>↓</span></button>}</article>
+                <article className="topic-detail"><p className="eyebrow">{activeTopic.category}</p><h2 id="dialog-title">{activeTopic.label}</h2><p className="detail-summary">{activeTopic.summary}</p><p className="detail-copy">{activeTopic.detail}</p><button className="inline-ask" type="button" onClick={() => diveDeeper(activeTopic.id)}>Dive deeper <Icon name="arrowDown" /></button></article>
               ) : null}
             </div>
             <div className="dialog-bottom"><span className="dialog-counter">{activeTopic?.category.toUpperCase()}</span><button type="button" className="pill-button" onClick={() => setActive(null)}>CLOSE</button></div>
           </div>
-        )}
       </dialog>
     </div>
   );
