@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import PortfolioStory from "./PortfolioStory";
 import Icon from "./Icon";
 import TypingDust from "./TypingDust";
+import CenterOrb from "./CenterOrb";
 import { topics, projects, type TopicId } from "./portfolio-data";
 import { answerPortfolioQuestion } from "./portfolio-answers";
 
@@ -14,6 +15,8 @@ const themeOrder: Theme[] = ["paper", "red", "dark", "blue"];
 const themeNames: Record<Theme, string> = { paper: "smoke gray and black", red: "red and black", dark: "black and white", blue: "blue and white" };
 const themeColors: Record<Theme, string> = { paper: "#b8b8b6", red: "#e7473f", dark: "#050505", blue: "#124b91" };
 const rolePhrases = ["I build AI products.", "I manage context windows.", "I connect tools with MCP.", "I engineer prompts.", "I test end to end.", "I ship production features."];
+const askEnabled = false;
+const nearSphere: Partial<Record<TopicId, number>> = { plealine: -.16, citations: .04, green: .23, stack: .02 };
 const detailSections: Record<TopicId, string> = {
   hybrid: "hybrid", plealine: "plealine", privacy: "privacy", skills: "skills", green: "green",
   profile: "profile", experience: "experience", stack: "toolkit", toolkit: "toolkit",
@@ -31,6 +34,7 @@ export default function Home() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [motionPaused, setMotionPaused] = useState(false);
   const [phraseIndex, setPhraseIndex] = useState(0);
+  const [phraseFlipping, setPhraseFlipping] = useState(false);
   const [dockHidden, setDockHidden] = useState(false);
   const [layoutReady, setLayoutReady] = useState(false);
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -60,13 +64,22 @@ export default function Home() {
   useEffect(() => {
     const motionPreference = window.matchMedia("(prefers-reduced-motion: reduce)");
     let timer: number | undefined;
+    let flipTimer: number | undefined;
     const update = () => {
       window.clearInterval(timer);
-      if (!motionPreference.matches) timer = window.setInterval(() => setPhraseIndex((index) => (index + 1) % rolePhrases.length), 3200);
+      window.clearTimeout(flipTimer);
+      setPhraseFlipping(false);
+      if (!motionPreference.matches) timer = window.setInterval(() => {
+        setPhraseFlipping(true);
+        flipTimer = window.setTimeout(() => {
+          setPhraseIndex((index) => (index + 1) % rolePhrases.length);
+          setPhraseFlipping(false);
+        }, 260);
+      }, 3200);
     };
     update();
     motionPreference.addEventListener("change", update);
-    return () => { window.clearInterval(timer); motionPreference.removeEventListener("change", update); };
+    return () => { window.clearInterval(timer); window.clearTimeout(flipTimer); motionPreference.removeEventListener("change", update); };
   }, []);
 
   useEffect(() => {
@@ -91,7 +104,7 @@ export default function Home() {
 
   useLayoutEffect(() => {
     const field = fieldRef.current;
-    const widget = field?.querySelector<HTMLElement>(".typing-dust");
+    const widget = field?.querySelector<HTMLElement>(".typing-dust, .center-reserve");
     if (!field || !widget) return;
     const labels = Array.from(field.querySelectorAll<HTMLButtonElement>(".topic"));
     let scheduled = 0;
@@ -112,8 +125,9 @@ export default function Home() {
       labels.forEach((label, index) => {
         if (!sizes[index].visible) return;
         const { width, height } = sizes[index];
-        const targetX = topics[index].x * fieldBox.width / 100;
-        const targetY = topics[index].y * fieldBox.height / 100;
+        const near = fieldBox.width >= 1100 ? nearSphere[topics[index].id] : undefined;
+        const targetX = near === undefined ? topics[index].x * fieldBox.width / 100 : fieldBox.width / 2 + (topics[index].id === "stack" ? -1 : 1) * (widgetBox.width / 2 + 70 + width / 2);
+        const targetY = near === undefined ? topics[index].y * fieldBox.height / 100 : fieldBox.height * (.5 + near);
         let found: { x: number; y: number } | null = null;
         for (let radius = 0; radius <= radiusLimit && !found; radius += 28) {
           const steps = radius ? 16 : 1;
@@ -185,7 +199,7 @@ export default function Home() {
     <div className="site" id="top">
       <header className="topbar">
         <button className="wordmark" type="button" onClick={() => setActive("profile")} aria-label="Open Atharva's profile">
-          <span>Atharva Sharma</span><span className="role" key={phraseIndex}>{rolePhrases[phraseIndex]}</span>
+          <span>Atharva Sharma</span><span className={`role${phraseFlipping ? " role-flipping" : ""}`}>{rolePhrases[phraseIndex]}</span>
         </button>
         <div className="top-actions">
           <button className="icon-button theme-button" type="button" onClick={nextTheme} aria-label={`Change theme. Current theme is ${themeNames[theme]}.`} title={`Theme: ${themeNames[theme]}`}>
@@ -228,11 +242,11 @@ export default function Home() {
 
         <h1 className="sr-only">Atharva Sharma · Software Engineer</h1>
 
-        <TypingDust theme={theme} inputRef={askInputRef} onAsk={askQuestion} />
+        {askEnabled ? <TypingDust theme={theme} inputRef={askInputRef} onAsk={askQuestion} /> : <CenterOrb />}
         <button className="motion-toggle" type="button" onClick={() => setMotionPaused((paused) => !paused)} aria-label={motionPaused ? "Resume bubble motion" : "Pause bubble motion"} aria-pressed={motionPaused} title={motionPaused ? "Resume motion" : "Pause motion"}>
           <Icon name={motionPaused ? "play" : "pause"} />
         </button>
-        {active === "ask" && (
+        {askEnabled && active === "ask" && (
           <section className="chat-panel chat-shell field-chat-panel" aria-label="Ask Atharva">
             <div className="chat-window-top">
               <button className="chat-close" type="button" onClick={() => setActive(null)} aria-label="Back to portfolio" title="Back to portfolio"><Icon name="arrowLeft" /></button>
@@ -254,10 +268,10 @@ export default function Home() {
 
       <div className="bottombar">
         <span className="location"><Icon name="pin" /> Mumbai, IN{mumbaiTime && <> · <time>{mumbaiTime} IST</time></>}</span>
-        <button className="text-button ask-link" type="button" onClick={openAsk}><Icon name="arrowUpRight" /> Ask</button>
+        {askEnabled && <button className="text-button ask-link" type="button" onClick={openAsk}><Icon name="arrowUpRight" /> Ask</button>}
       </div>
 
-      <PortfolioStory onAsk={openAsk} />
+      <PortfolioStory onAsk={openAsk} showAsk={askEnabled} />
       </main>
 
       <nav className={`dock${dockHidden ? " dock-hidden" : ""}`} aria-label="Portfolio sections">
@@ -266,7 +280,7 @@ export default function Home() {
         <a className="dock-item" href="#section-profile" aria-label="About" data-label="About"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4" /><path d="M4 21c0-4 3-7 8-7s8 3 8 7" /></svg></a>
         <a className="dock-item" href="#section-experience" aria-label="Experience" data-label="Work"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="14" rx="2" /><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 13h18" /></svg></a>
         <a className="dock-item" href="#section-toolkit" aria-label="Skills" data-label="Skills"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 6-6 6 6 6m8-12 6 6-6 6M14 4l-4 16" /></svg></a>
-        <button className="dock-item dock-ask" type="button" onClick={openAsk} aria-label="Ask Atharva" data-label="Ask"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H4l2-4.2A8.5 8.5 0 1 1 21 11.5Z" /><path d="M8 11.5h8" /></svg></button>
+        {askEnabled && <button className="dock-item dock-ask" type="button" onClick={openAsk} aria-label="Ask Atharva" data-label="Ask"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H4l2-4.2A8.5 8.5 0 1 1 21 11.5Z" /><path d="M8 11.5h8" /></svg></button>}
         <a className="dock-item" href="#section-connect" aria-label="Connect" data-label="Connect"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m4 7 8 6 8-6" /></svg></a>
       </nav>
 

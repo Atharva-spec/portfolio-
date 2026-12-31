@@ -1,7 +1,7 @@
 import { projects, projectDepth, projectStack, skillGroups, topics } from "./portfolio-data";
 import Icon from "./Icon";
 
-export default function PortfolioStory({ onAsk }: { onAsk: () => void }) {
+export default function PortfolioStory({ onAsk, showAsk }: { onAsk: () => void; showAsk: boolean }) {
   const experience = topics.find((topic) => topic.id === "experience");
 
   return (
@@ -33,7 +33,7 @@ export default function PortfolioStory({ onAsk }: { onAsk: () => void }) {
       <section className="story-section story-about" id="section-profile"><h2 className="story-title" tabIndex={-1}>About Atharva</h2><div className="story-body"><p className="story-lead">{topics[0].summary}</p><p>{topics[0].detail}</p></div></section>
       <section className="story-section story-about" id="section-experience"><div className="story-heading"><span>Aug–Oct 2026 · SWE Intern</span></div><h2 className="story-title" tabIndex={-1}>The Reasoning Company</h2><div className="story-body"><p className="story-lead">{experience?.summary}</p><p>{experience?.detail}</p></div><div className="story-facts"><span>SHIPPED<br /><strong>4+ production features</strong></span><span>PLATFORM<br /><strong>iOS + Android</strong></span><span>WORKFLOW<br /><strong>Git + Jira</strong></span></div></section>
       <section className="story-section story-skills" id="section-toolkit"><h2 className="story-title" tabIndex={-1}>Skills</h2><div className="skills-grid">{skillGroups.map((group) => <div className="skills-group" key={group.label}><h3>{group.label}</h3><p>{group.context}</p><div className="stack-tags">{group.items.map((item) => <span key={item}>{item}</span>)}</div></div>)}</div></section>
-      <section className="story-section story-ask" id="section-ask"><h2 className="story-title" tabIndex={-1}>Want to know more?</h2><p className="story-lead">Ask about my projects, experience, or skills. The portfolio assistant shares curated answers about my work.</p><button type="button" className="story-ask-button" onClick={onAsk}>Ask Atharva <Icon name="arrowUpRight" /></button></section>
+      {showAsk && <section className="story-section story-ask" id="section-ask"><h2 className="story-title" tabIndex={-1}>Want to know more?</h2><p className="story-lead">Ask about my projects, experience, or skills. The portfolio assistant shares curated answers about my work.</p><button type="button" className="story-ask-button" onClick={onAsk}>Ask Atharva <Icon name="arrowUpRight" /></button></section>}
       <section className="story-section story-connect" id="section-connect"><div className="story-heading"><span>MUMBAI, INDIA</span></div><h2 className="story-title" tabIndex={-1}>Let’s connect.</h2><div className="connect-links"><p className="story-lead">I’m actively looking for Software Engineer and Product Manager opportunities.</p><a href="mailto:atharvsharma401@gmail.com"><strong>Email</strong><Icon name="arrowUpRight" /></a><a href="https://www.linkedin.com/in/atharva-sharma006/" target="_blank" rel="noopener noreferrer"><strong>LinkedIn</strong><Icon name="arrowUpRight" /></a><a href="https://github.com/Atharva-spec" target="_blank" rel="noopener noreferrer"><strong>GitHub</strong><Icon name="arrowUpRight" /></a></div></section>
       </div>
   );
