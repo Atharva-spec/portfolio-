@@ -11,7 +11,7 @@ import { answerPortfolioQuestion } from "./portfolio-answers";
 type Theme = "paper" | "red" | "dark" | "blue";
 type ChatMessage = { role: "user" | "assistant"; content: string; citations?: { index: number; quote: string }[] };
 
-const themeOrder: Theme[] = ["paper", "red", "dark", "blue"];
+const themeOrder: Theme[] = ["dark", "blue", "paper", "red"];
 const themeNames: Record<Theme, string> = { paper: "smoke gray and black", red: "red and black", dark: "black and white", blue: "blue and white" };
 const themeColors: Record<Theme, string> = { paper: "#b8b8b6", red: "#e7473f", dark: "#050505", blue: "#124b91" };
 const rolePhrases = ["I build AI products.", "I manage context windows.", "I connect tools with MCP.", "I engineer prompts.", "I test end to end.", "I ship production features."];
@@ -28,7 +28,7 @@ const detailSections: Record<TopicId, string> = {
 
 export default function Home() {
   const [active, setActive] = useState<TopicId | "ask" | null>(null);
-  const [theme, setTheme] = useState<Theme>("paper");
+  const [theme, setTheme] = useState<Theme>("dark");
   const [mumbaiTime, setMumbaiTime] = useState("");
   const [question, setQuestion] = useState("");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -37,12 +37,16 @@ export default function Home() {
   const [phraseFlipping, setPhraseFlipping] = useState(false);
   const [dockHidden, setDockHidden] = useState(false);
   const [layoutReady, setLayoutReady] = useState(false);
+  const [orbReaction, setOrbReaction] = useState(0);
+  const topicTimer = useRef<number | undefined>(undefined);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const fieldRef = useRef<HTMLElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const askInputRef = useRef<HTMLTextAreaElement>(null);
   const conversationRef = useRef<HTMLDivElement>(null);
   const activeTopic = useMemo(() => topics.find((topic) => topic.id === active) ?? null, [active]);
+
+  useEffect(() => () => window.clearTimeout(topicTimer.current), []);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -233,7 +237,11 @@ export default function Home() {
                 "--drift-back-x": `${(topic.x + topic.y) % 2 ? -(7 + topic.y % 6) : 7 + topic.y % 6}px`,
                 "--drift-back-y": `${(topic.x * 3 + topic.y) % 2 ? -(7 + topic.x % 6) : 7 + topic.x % 6}px`,
               } as CSSProperties}
-              onClick={() => setActive(topic.id)}
+              onClick={() => {
+                window.clearTimeout(topicTimer.current);
+                setOrbReaction((count) => count + 1);
+                topicTimer.current = window.setTimeout(() => setActive(topic.id), 320);
+              }}
             >
               {topic.label}
             </button>
@@ -242,7 +250,7 @@ export default function Home() {
 
         <h1 className="sr-only">Atharva Sharma · Software Engineer</h1>
 
-        {askEnabled ? <TypingDust theme={theme} inputRef={askInputRef} onAsk={askQuestion} /> : <CenterOrb />}
+        {askEnabled ? <TypingDust theme={theme} inputRef={askInputRef} onAsk={askQuestion} /> : <CenterOrb reaction={orbReaction} />}
         <button className="motion-toggle" type="button" onClick={() => setMotionPaused((paused) => !paused)} aria-label={motionPaused ? "Resume bubble motion" : "Pause bubble motion"} aria-pressed={motionPaused} title={motionPaused ? "Resume motion" : "Pause motion"}>
           <Icon name={motionPaused ? "play" : "pause"} />
         </button>
